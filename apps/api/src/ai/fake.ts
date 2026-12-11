@@ -71,5 +71,5 @@ function naiveAnswer(prompt: string) {
   }
   if (!best || best.score < 2) return { answerable: false, answer: '', citations: [] };
   const quote = best.sentence.split(/\s+/).slice(0, 30).join(' ');
-  return { answerable: true, answer: `${quote} [1]`, citations: [{ chunkId: best.id, quote }] };
+  return { answerable: true, answer: `${quote} [1]`, citations: [{ sourceId: best.id, quote }] };
 }

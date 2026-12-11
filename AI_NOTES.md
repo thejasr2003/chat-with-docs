@@ -72,3 +72,13 @@ caught → the fix.** Nothing here is invented; small mistakes are included beca
 - **Fix:** Fixed the regexes (explicit `﻿` escape in one shared constant), committed the fix
   separately (history kept honest, no rewrite), and added `npm run check` (typecheck && lint &&
   test) which must pass before each commit.
+
+### 9. Evidence gate required ALL question words, which broke ordinary questions
+- **What was wrong:** My first evidence gate counted a keyword "hit" only if a chunk matched every
+  term of the question (`websearch_to_tsquery`, which ANDs terms). I assumed English stop-word
+  removal would drop filler words.
+- **How it was caught:** The versioning test "How many days is the refund window?" was refused.
+  A one-line SQL probe showed Postgres keeps "many" (`'mani' & 'day' & 'refund' & 'window'`), so
+  the AND never matched a chunk that plainly answers the question.
+- **Fix:** The gate now uses *keyword coverage*: the share of the question's lexemes present in
+  the chunk (≥ 75% = strong evidence). Ranking still uses an OR query so partial matches rank.

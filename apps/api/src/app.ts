@@ -8,6 +8,7 @@ import { errorHandler, notFoundRoute } from './errors';
 import { healthRouter } from './routes/health';
 import { authRouter } from './routes/auth';
 import { documentsRouter } from './routes/documents';
+import { conversationsRouter } from './routes/conversations';
 
 export function createApp() {
   const app = express();
@@ -25,6 +26,7 @@ export function createApp() {
   api.use(healthRouter);
   api.use(authRouter);
   api.use(documentsRouter);
+  api.use(conversationsRouter);
   app.use('/api', api);
 
   app.use(notFoundRoute);
