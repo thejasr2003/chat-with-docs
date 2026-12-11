@@ -90,6 +90,7 @@ export interface ClosestPassage {
   chunkId: string;
   documentId: string;
   documentTitle: string;
+  versionId: string;
   versionNo: number;
   page: number;
   preview: string;
@@ -115,6 +116,10 @@ export interface Conversation {
 
 export const askSchema = z.object({
   question: z.string().trim().min(1, 'Ask a question').max(2000),
+});
+
+export const deleteAccountSchema = z.object({
+  password: z.string().min(1, 'Enter your password to confirm'),
 });
 
 export const createConversationSchema = z.object({

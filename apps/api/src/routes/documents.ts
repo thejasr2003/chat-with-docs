@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
-import { uploadFieldsSchema } from '@cwd/shared';
+import { REDACTED_MESSAGE, uploadFieldsSchema } from '@cwd/shared';
 import { requireAuth, uid } from '../auth/middleware';
 import { HttpError, notFound } from '../errors';
 import { detectFileKind } from '../ingest/filetype';
@@ -10,6 +10,8 @@ import { enqueue } from '../ingest/queue';
 import {
   addVersion,
   createDocumentWithVersion,
+  deleteDocument,
+  deleteVersion,
   findCurrentVersionBySha,
   findDocumentByTitle,
   getChunk,
@@ -100,4 +102,22 @@ documentsRouter.get('/documents/:id/chunks/:chunkId', async (req, res) => {
     id.success && chunkId.success ? await getChunk(uid(req), id.data, chunkId.data) : null;
   if (!chunk) throw notFound();
   res.json({ chunk });
+});
+
+documentsRouter.delete('/documents/:id', async (req, res) => {
+  const id = idParam.safeParse(req.params.id);
+  if (!id.success || !(await deleteDocument(uid(req), id.data, REDACTED_MESSAGE))) throw notFound();
+  res.status(204).end();
+});
+
+documentsRouter.delete('/documents/:id/versions/:versionId', async (req, res) => {
+  const id = idParam.safeParse(req.params.id);
+  const vid = idParam.safeParse(req.params.versionId);
+  if (!id.success || !vid.success) throw notFound();
+  const result = await deleteVersion(uid(req), id.data, vid.data, REDACTED_MESSAGE);
+  if (result === 'not_found') throw notFound();
+  if (result === 'is_active') {
+    throw new HttpError(409, 'This is the current version. Delete the whole document instead.');
+  }
+  res.status(204).end();
 });

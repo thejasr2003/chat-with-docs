@@ -339,3 +339,72 @@ export async function listInterruptedVersions() {
   );
   return r.rows.map((x) => ({ userId: x.user_id, versionId: x.id }));
 }
+
+// ---------- Deletion (R6) ----------
+
+const REDACT_SQL = `UPDATE messages
+  SET content = $2, citations = '[]'::jsonb, closest = '[]'::jsonb, status = 'redacted'
+  WHERE user_id = $1 AND role = 'assistant' AND status <> 'redacted'`;
+
+/**
+ * Deletes a document completely, in ONE transaction:
+ *   1. answers that quoted it or suggested its passages are redacted (via message_sources),
+ *   2. the document row is deleted; ON DELETE CASCADE removes every version (including the
+ *      original file bytes), every chunk and embedding, and the summary with it.
+ * Returns false if the document is not the user's.
+ */
+export async function deleteDocument(userId: string, documentId: string, redactedText: string) {
+  return withTx(async (db) => {
+    const d = await db.query(`SELECT id FROM documents WHERE id = $1 AND user_id = $2 FOR UPDATE`, [
+      documentId,
+      userId,
+    ]);
+    if (d.rowCount === 0) return false;
+    await db.query(
+      `${REDACT_SQL} AND id IN (SELECT message_id FROM message_sources WHERE document_id = $3)`,
+      [userId, redactedText, documentId],
+    );
+    await db.query(
+      `DELETE FROM message_sources WHERE document_id = $1
+      AND message_id IN (SELECT id FROM messages WHERE user_id = $2)`,
+      [documentId, userId],
+    );
+    await db.query(`DELETE FROM documents WHERE id = $1 AND user_id = $2`, [documentId, userId]);
+    return true;
+  });
+}
+
+export type DeleteVersionResult = 'deleted' | 'not_found' | 'is_active';
+
+/**
+ * Deletes one old (inactive) version: its file bytes and chunks go, and answers that cited it
+ * are redacted. The active version cannot be deleted this way, because the document would be
+ * left with nothing to answer from; delete the whole document instead.
+ */
+export async function deleteVersion(
+  userId: string,
+  documentId: string,
+  versionId: string,
+  redactedText: string,
+): Promise<DeleteVersionResult> {
+  return withTx(async (db) => {
+    const v = await db.query<{ is_active: boolean }>(
+      `SELECT is_active FROM document_versions WHERE id = $1 AND document_id = $2 AND user_id = $3 FOR UPDATE`,
+      [versionId, documentId, userId],
+    );
+    const row = v.rows[0];
+    if (!row) return 'not_found';
+    if (row.is_active) return 'is_active';
+    const match = JSON.stringify([{ versionId }]);
+    await db.query(`${REDACT_SQL} AND (citations @> $3::jsonb OR closest @> $3::jsonb)`, [
+      userId,
+      redactedText,
+      match,
+    ]);
+    await db.query(`DELETE FROM document_versions WHERE id = $1 AND user_id = $2`, [
+      versionId,
+      userId,
+    ]);
+    return 'deleted';
+  });
+}

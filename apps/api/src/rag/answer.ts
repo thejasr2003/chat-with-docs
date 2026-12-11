@@ -91,6 +91,7 @@ function closest(sources: Retrieved[]): ClosestPassage[] {
       chunkId: s.id,
       documentId: s.documentId,
       documentTitle: s.documentTitle,
+      versionId: s.versionId,
       versionNo: s.versionNo,
       page: s.page,
       preview: s.content.replace(/\s+/g, ' ').slice(0, 220),
