@@ -62,3 +62,13 @@ caught → the fix.** Nothing here is invented; small mistakes are included beca
 - **How it was caught:** Failing test; the received text was the fake OCR output.
 - **Fix:** Realistic sentences in test PDFs. Kept the threshold: near-empty pages genuinely are
   usually scans, and OCR of a real near-empty page simply returns the same few words.
+
+### 8. Committed with lint errors because my command chain did not stop on failure
+- **What was wrong:** I chained `eslint . && typecheck | grep ...; git add -A && git commit`. The `;`
+  meant the commit ran even though ESLint had just failed (a literal BOM character that Prettier had
+  written into two regexes).
+- **How it was caught:** Reading the command output after the commit: two ESLint errors above the
+  commit hash.
+- **Fix:** Fixed the regexes (explicit `﻿` escape in one shared constant), committed the fix
+  separately (history kept honest, no rewrite), and added `npm run check` (typecheck && lint &&
+  test) which must pass before each commit.

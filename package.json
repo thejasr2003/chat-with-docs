@@ -16,6 +16,7 @@
     "migrate": "npm run migrate -w @cwd/api",
     "test": "npm test -w @cwd/api",
     "eval": "npm run eval -w @cwd/api",
+    "check": "npm run typecheck && npm run lint && npm test",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "lint": "eslint .",
     "format": "prettier --write ."

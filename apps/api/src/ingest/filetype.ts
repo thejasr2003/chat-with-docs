@@ -1,6 +1,9 @@
 // Decide what a file really is from its bytes, not its name (an .exe renamed .pdf is rejected).
 import { TextDecoder } from 'node:util';
 
+// Byte-order mark some editors put at the start of UTF-8 files.
+export const BOM_RE = new RegExp('^\\uFEFF');
+
 export type FileKind =
   { mime: 'application/pdf' } | { mime: 'text/plain' | 'text/markdown'; text: string };
 
@@ -15,7 +18,7 @@ export function detectFileKind(buf: Buffer, filename: string): FileKind | null {
   // Text files must be valid UTF-8 and contain no NUL bytes (which would indicate binary data).
   if (buf.includes(0)) return null;
   try {
-    const text = new TextDecoder('utf-8', { fatal: true }).decode(buf).replace(/^﻿/, '');
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(buf).replace(BOM_RE, '');
     return { mime: ext === 'txt' ? 'text/plain' : 'text/markdown', text };
   } catch {
     return null;

@@ -14,6 +14,7 @@ import {
 import { chunkPage, embeddingText, type Chunk } from './chunk';
 import { looksLikeInjection } from './injection';
 import { extractPdfPages, singlePagePdf } from './pdf';
+import { BOM_RE } from './filetype';
 import { summarise } from './summary';
 
 /** An error whose message is safe and useful to show the user. */
@@ -69,7 +70,7 @@ export async function processVersion(userId: string, versionId: string): Promise
       : [
           {
             page: 1,
-            text: v.bytes.toString('utf8').replace(/^﻿/, '').replace(/\r\n?/g, '\n'),
+            text: v.bytes.toString('utf8').replace(BOM_RE, '').replace(/\r\n?/g, '\n'),
             isOcr: false,
           },
         ];
