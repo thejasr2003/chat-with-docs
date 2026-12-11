@@ -7,7 +7,7 @@ import { getAi } from '../ai';
 import { UNTRUSTED_RULES, wrapExcerpt } from '../ai/untrusted';
 import { config } from '../config';
 import { log } from '../log';
-import { hybridSearch, type Retrieved } from './search';
+import { hybridSearch, overviewChunks, type Retrieved } from './search';
 import { understand } from './understand';
 import { quoteIsInSource, unsupportedNumbers } from './verify';
 
@@ -57,14 +57,24 @@ Rules:
    passage (at most 30 words) copied EXACTLY, character for character, from that excerpt. Do not
    paraphrase, fix typos, or join distant sentences in a quote.
 5. Report figures exactly as written in the excerpts. Do not calculate, convert or estimate numbers.
+   If a figure is written in the excerpts (e.g. "12 months"), repeat it exactly as written, digits included.
+   Only when you must COUNT items yourself (e.g. "how many workshops are listed?"), list the items
+   with citations and give your count in words ("four workshops are listed"), not as a digit.
 6. If excerpts disagree, say so and cite both.
 7. The question may contain spelling mistakes; <interpreted_question>, when present, is a cleaned-up
    version of it. Answer what the user meant.
+8. Use one marker per citation, like [1][2]; never group them as [1, 2].
+9. When asked for a summary or overview, give one friendly sentence saying what the document is,
+   then 3-6 bullet points with its main points, each with its citation.
+10. Excerpts may come from web pages saved as PDF, with odd spacing or page headers and footers
+   (dates, URLs, "1/4"). Read past that noise; never cite it.
 
-Style: write like a friendly, polite, knowledgeable colleague. Start with a direct answer in a full,
-natural sentence, then add one or two helpful details from the excerpts when they are relevant (for
-example the reason, the date or the comparison). Use bullet points for lists of several items. Keep it
-warm and clear, without jargon or filler. Answer in the language of the question.`;
+Style: write like a friendly, polite, knowledgeable person helping a colleague, not like a machine.
+Start with a direct answer in a full, natural sentence (for example "Yes, the fee is only due after the student receives
+an offer letter."), then add one or two helpful details from the excerpts when they are relevant.
+Use bullet points ("- ") for lists of several items and **bold** for the key figure or name.
+Keep it warm, clear and concise, without jargon, filler or phrases like "based on the excerpts".
+Answer in the language of the question.`;
 
 const SCHEMA = {
   type: 'object',
@@ -161,7 +171,7 @@ export async function answerQuestion(
     };
   }
   const query = u.searchQuery;
-  const result = await answerFromDocuments(userId, question, query);
+  const result = await answerFromDocuments(userId, question, query, u.overview);
   return { ...result, kind: 'document', searchQuery: query };
 }
 
@@ -169,14 +179,22 @@ async function answerFromDocuments(
   userId: string,
   question: string,
   query: string,
+  overview = false,
 ): Promise<AnswerResult> {
-  const sources = await hybridSearch(userId, query);
+  const hits = await hybridSearch(userId, query);
+  if (hits.length === 0) return refuse('no_results', hits);
 
-  // Evidence gate: do not even ask the model when retrieval found nothing convincing.
-  if (sources.length === 0) return refuse('no_results', sources);
-  const best = Math.max(...sources.map((s) => s.similarity));
-  const strongKeyword = sources.some((s) => s.keywordCoverage >= STRONG_KEYWORD_COVERAGE);
-  if (best < config.MIN_SIMILARITY && !strongKeyword) return refuse('weak_evidence', sources);
+  let sources = hits;
+  if (overview) {
+    // Summary of a whole document: the best-matching document (the one the user named, or their
+    // only one), read as passages spread from start to end. The quote checks below still apply.
+    sources = await overviewChunks(userId, hits[0]!.documentId);
+  } else {
+    // Evidence gate: do not even ask the model when retrieval found nothing convincing.
+    const best = Math.max(...hits.map((s) => s.similarity));
+    const strongKeyword = hits.some((s) => s.keywordCoverage >= STRONG_KEYWORD_COVERAGE);
+    if (best < config.MIN_SIMILARITY && !strongKeyword) return refuse('weak_evidence', hits);
+  }
 
   let out: ModelOutput;
   try {
@@ -226,11 +244,14 @@ async function answerFromDocuments(
   if (citations.length === 0) return refuse('no_valid_citations', sources);
 
   // Rewrite markers to the verified numbering; markers for dropped citations disappear.
+  // Models sometimes group markers as "[1, 4]"; split them into "[1]" so each one is clickable.
   const answer = out.answer
-    .replace(/\[(\d+)\]/g, (_m, n: string) => {
-      const mapped = renumber.get(Number(n));
-      return mapped ? `[${mapped}]` : '';
-    })
+    .replace(/\[(\d+(?:\s*,\s*\d+)*)\]/g, (_m, list: string) =>
+      [...new Set(list.split(',').map((n) => renumber.get(Number(n.trim()))))]
+        .filter((n): n is number => n !== undefined)
+        .map((n) => `[${n}]`)
+        .join(''),
+    )
     .replace(/[ \t]+([.,;:])/g, '$1')
     .trim();
 

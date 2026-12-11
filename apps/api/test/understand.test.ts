@@ -46,6 +46,7 @@ describe('small talk', () => {
     expect(await understand('hi, what is the dividend?', [])).toEqual({
       intent: 'question',
       searchQuery: 'hi, what is the dividend?',
+      overview: false,
     });
   });
 
@@ -61,6 +62,7 @@ describe('small talk', () => {
     expect(await understand('wat is the dividnd', [])).toEqual({
       intent: 'question',
       searchQuery: 'wat is the dividnd',
+      overview: false,
     });
   });
 });

@@ -15,28 +15,61 @@ export function displayQuote(q: string) {
 export type SourceRef =
   { kind: 'citation'; citation: Citation } | { kind: 'passage'; passage: ClosestPassage };
 
-/** Renders answer text, turning [n] markers into buttons that open the source panel. */
+/**
+ * Renders answer text: paragraphs, "- " bullet lists, **bold**, and [n] markers as buttons that
+ * open the source panel. Built from React elements (no HTML injection from model output).
+ */
 function AnswerText({ msg, onSource }: { msg: ChatMessage; onSource: (s: SourceRef) => void }) {
-  const parts = msg.content.split(/(\[\d+\])/g);
-  return (
-    <p className="whitespace-pre-wrap leading-relaxed">
-      {parts.map((part, i) => {
-        const n = /^\[(\d+)\]$/.exec(part)?.[1];
-        const c = n ? msg.citations.find((x) => x.n === Number(n)) : undefined;
-        if (!c) return <span key={i}>{part}</span>;
+  const inline = (text: string, key: string) =>
+    text.split(/(\[\d+\]|\*\*[^*]+\*\*)/g).map((part, i) => {
+      const k = `${key}-${i}`;
+      const bold = /^\*\*([^*]+)\*\*$/.exec(part)?.[1];
+      if (bold)
         return (
-          <button
-            key={i}
-            type="button"
-            onClick={() => onSource({ kind: 'citation', citation: c })}
-            className="mx-0.5 rounded bg-accent-soft px-1 align-baseline text-xs font-semibold text-accent hover:bg-accent hover:text-white"
-            aria-label={`Source ${c.n}: ${c.documentTitle}, version ${c.versionNo}, page ${c.page}`}
-          >
-            {c.n}
-          </button>
+          <strong key={k} className="font-semibold text-ink">
+            {bold}
+          </strong>
         );
-      })}
-    </p>
+      const n = /^\[(\d+)\]$/.exec(part)?.[1];
+      const c = n ? msg.citations.find((x) => x.n === Number(n)) : undefined;
+      if (!c) return <span key={k}>{part}</span>;
+      return (
+        <button
+          key={k}
+          type="button"
+          onClick={() => onSource({ kind: 'citation', citation: c })}
+          className="mx-0.5 rounded bg-accent-soft px-1 align-baseline text-xs font-semibold text-accent hover:bg-accent hover:text-white"
+          aria-label={`Source ${c.n}: ${c.documentTitle}, version ${c.versionNo}, page ${c.page}`}
+        >
+          {c.n}
+        </button>
+      );
+    });
+
+  // Group consecutive bullet lines into one list; other lines become paragraphs.
+  const blocks: { list: boolean; lines: string[] }[] = [];
+  for (const line of msg.content.split('\n')) {
+    const bullet = /^\s*[-*•]\s+(.*)$/.exec(line)?.[1];
+    const text = bullet ?? line;
+    if (!text.trim()) continue;
+    const last = blocks.at(-1);
+    if (last && last.list === (bullet !== undefined) && bullet !== undefined) last.lines.push(text);
+    else blocks.push({ list: bullet !== undefined, lines: [text] });
+  }
+  return (
+    <div className="space-y-2 leading-relaxed">
+      {blocks.map((b, i) =>
+        b.list ? (
+          <ul key={i} className="list-disc space-y-1 pl-5">
+            {b.lines.map((l, j) => (
+              <li key={j}>{inline(l, `${i}-${j}`)}</li>
+            ))}
+          </ul>
+        ) : (
+          <p key={i}>{inline(b.lines[0]!, `${i}`)}</p>
+        ),
+      )}
+    </div>
   );
 }
 

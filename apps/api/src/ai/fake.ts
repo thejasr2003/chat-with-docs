@@ -58,7 +58,11 @@ export class FakeProvider implements AiProvider {
       if (SMALLTALK.test(message.trim())) {
         return { intent: 'smalltalk', reply: 'Hello! Ask me anything about your documents.' };
       }
-      return { intent: 'question', searchQuery: this.rewrite?.(message) ?? message };
+      return {
+        intent: 'question',
+        searchQuery: this.rewrite?.(message) ?? message,
+        overview: /\b(summar|overview)/i.test(message),
+      };
     }
     if (this.answerOverride) return this.answerOverride(req);
     return naiveAnswer(req.user);

@@ -10,7 +10,8 @@ import { getAi } from '../ai';
 import { log } from '../log';
 
 export type Understanding =
-  { intent: 'smalltalk'; reply: string } | { intent: 'question'; searchQuery: string };
+  | { intent: 'smalltalk'; reply: string }
+  | { intent: 'question'; searchQuery: string; overview: boolean };
 
 export const UNDERSTAND_PROMPT = `You are the friendly front desk of DocChat, an assistant that answers questions ONLY from the documents the user has uploaded, always showing the exact source.
 
@@ -25,7 +26,9 @@ For "smalltalk", write "reply": a warm, polite, natural reply of 1 or 2 short se
 For "question", write "searchQuery": the latest message rewritten as one clear, standalone question.
 - Fix spelling mistakes and typos (e.g. "wat was revnue" -> "What was revenue").
 - Resolve follow-ups using the earlier questions (e.g. earlier "What was Central region revenue in FY2025?", now "and South?" -> "What was South region revenue in FY2025?").
-- Keep every name, number, date and term the user wrote exactly. Do not add facts and do not guess the answer.`;
+- Keep every name, number, date and term the user wrote exactly. Do not add facts and do not guess the answer.
+
+Also for "question", set "overview": true when the user wants a summary or overview of a document as a whole (e.g. "summarise the doc", "what is this document about?", "give me the key points"); otherwise false.`;
 
 const SCHEMA = {
   type: 'object',
@@ -33,6 +36,7 @@ const SCHEMA = {
     intent: { type: 'string', enum: ['smalltalk', 'question'] },
     reply: { type: 'string' },
     searchQuery: { type: 'string' },
+    overview: { type: 'boolean' },
   },
   required: ['intent'],
 };
@@ -64,11 +68,11 @@ export async function understand(
 ): Promise<Understanding> {
   const instant = INSTANT.find((x) => x.re.test(message.trim()));
   if (instant) return { intent: 'smalltalk', reply: instant.reply };
-  const asQuestion: Understanding = { intent: 'question', searchQuery: message };
+  const asQuestion: Understanding = { intent: 'question', searchQuery: message, overview: false };
   const history = earlierQuestions.length
     ? `<earlier_questions>\n${earlierQuestions.map((q, i) => `${i + 1}. ${q}`).join('\n')}\n</earlier_questions>\n\n`
     : '';
-  let raw: { intent?: unknown; reply?: unknown; searchQuery?: unknown };
+  let raw: { intent?: unknown; reply?: unknown; searchQuery?: unknown; overview?: unknown };
   try {
     raw = (await getAi().generateJson({
       tier: 'fast',
@@ -91,5 +95,9 @@ export async function understand(
     return asQuestion;
   }
   const q = typeof raw.searchQuery === 'string' ? raw.searchQuery.trim() : '';
-  return { intent: 'question', searchQuery: q && q.length <= 2000 ? q : message };
+  return {
+    intent: 'question',
+    searchQuery: q && q.length <= 2000 ? q : message,
+    overview: raw.overview === true,
+  };
 }

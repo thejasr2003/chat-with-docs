@@ -109,6 +109,40 @@ describe('answers with citations (R1)', () => {
     expect(answer.content).toBe('Made up claim. The dividend is 0.42 EUR per share [1].');
   });
 
+  it('splits grouped markers like [1, 2] into separate clickable markers', async () => {
+    const { agent } = await newUser();
+    await uploadAndWait(agent, 'annual-report-tables.pdf', fixture('annual-report-tables.pdf'));
+    fake().answerOverride = (req) => {
+      const id =
+        /<document_excerpt id="(S\d+)"[^>]*>[^<]*dividend of 0\.42/.exec(req.user)?.[1] ?? 'S1';
+      return {
+        answerable: true,
+        answer: 'The dividend is 0.42 EUR per share [1, 2, 7].',
+        citations: [
+          { sourceId: id, quote: 'The board approved a dividend of 0.42 EUR per share' },
+          { sourceId: id, quote: 'payable on 15 May 2026' },
+        ],
+      };
+    };
+    const { answer } = await ask(agent, 'What dividend per share did the board approve?');
+    expect(answer.status).toBe('ok');
+    expect(answer.content).toBe('The dividend is 0.42 EUR per share [1][2].');
+  });
+
+  it('summarises a whole document from passages spread across all of its pages', async () => {
+    const { agent } = await newUser();
+    await uploadAndWait(agent, 'annual-report-tables.pdf', fixture('annual-report-tables.pdf'));
+    const { answer } = await ask(agent, 'Give me a summary of the annual report');
+    const req = fake()
+      .requests.filter((r) => r.system === SYSTEM_PROMPT)
+      .at(-1)!;
+    // Both pages are given to the model, in reading order, even though the word "summary"
+    // resembles neither; answers are still verified as usual.
+    expect(req.user.indexOf('page="1"')).toBeGreaterThan(-1);
+    expect(req.user.indexOf('page="2"')).toBeGreaterThan(req.user.indexOf('page="1"'));
+    expect(['ok', 'refused']).toContain(answer.status);
+  });
+
   it('stores the exchange and records which documents the answer used', async () => {
     const { agent } = await newUser();
     const up = await uploadAndWait(

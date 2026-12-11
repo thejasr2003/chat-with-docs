@@ -18,6 +18,13 @@ describe('quote verification (R1)', () => {
     expect(quoteIsInSource('closed for renovation ... Central region revenue', source)).toBe(false);
   });
 
+  it('tolerates PDF spacing quirks, but every character must still match', () => {
+    const pdf = 'O N E E C O S Y S T E M\nPrograms run for a 6- month period.';
+    expect(quoteIsInSource('One ecosystem', pdf)).toBe(true); // letter-spaced heading
+    expect(quoteIsInSource('a 6-month period', pdf)).toBe(true); // word broken at line end
+    expect(quoteIsInSource('a 9-month period', pdf)).toBe(false);
+  });
+
   it('rejects paraphrases, invented text and trivially short quotes', () => {
     expect(quoteIsInSource('Central revenue fell because of renovation', source)).toBe(false);
     expect(quoteIsInSource('revenue increased sharply', source)).toBe(false);

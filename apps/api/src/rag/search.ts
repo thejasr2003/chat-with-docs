@@ -110,3 +110,48 @@ export async function hybridSearch(userId: string, question: string): Promise<Re
     });
   });
 }
+
+/**
+ * For "summarise this document": passages spread evenly from start to end of the document's
+ * active version, in reading order. A similarity search for "summary" would only return the few
+ * passages that happen to resemble that word, not the whole document.
+ */
+export async function overviewChunks(
+  userId: string,
+  documentId: string,
+  limit = TOP_K,
+): Promise<Retrieved[]> {
+  return withTx(async (db) => {
+    const { rows } = await db.query(
+      `WITH ordered AS (
+         SELECT c.id, c.document_id, d.title, c.version_id, v.version_no, c.page, c.content,
+                c.is_ocr, v.mime,
+                row_number() OVER (ORDER BY c.page, c.chunk_index) AS rn,
+                count(*) OVER () AS total
+         FROM chunks c
+         JOIN document_versions v ON v.id = c.version_id
+         JOIN documents d ON d.id = c.document_id AND d.user_id = $1
+         WHERE ${SEARCHABLE} AND c.document_id = $2
+       )
+       SELECT * FROM ordered
+       WHERE total <= $3 OR (rn - 1) % ceil(total::float / $3)::int = 0
+       ORDER BY rn
+       LIMIT $3`,
+      [userId, documentId, limit],
+    );
+    return rows.map((r) => ({
+      id: r.id,
+      documentId: r.document_id,
+      documentTitle: r.title,
+      versionId: r.version_id,
+      versionNo: r.version_no,
+      page: r.page,
+      content: r.content,
+      isOcr: r.is_ocr,
+      isPdf: r.mime === 'application/pdf',
+      similarity: 0,
+      keywordCoverage: 0,
+      rrf: 0,
+    }));
+  });
+}

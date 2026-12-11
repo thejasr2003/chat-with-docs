@@ -31,6 +31,15 @@ export function quoteIsInSource(quote: string, source: string): boolean {
   if (parts.length === 0) return false;
   // A fragment of one or two short words proves nothing; require some substance.
   if (parts.join(' ').length < 8) return false;
+  if (inOrder(src, parts)) return true;
+  // PDFs often space text oddly: letter-spaced headings ("P R O G R A M S") or a word broken at
+  // a line end ("6- month"). Compare once more ignoring whitespace only: every letter, digit and
+  // punctuation mark must still match exactly and in order.
+  const squash = (s: string) => s.replace(/\s+/g, '');
+  return inOrder(squash(src), parts.map(squash));
+}
+
+function inOrder(src: string, parts: string[]): boolean {
   let from = 0;
   for (const p of parts) {
     const at = src.indexOf(p, from);
