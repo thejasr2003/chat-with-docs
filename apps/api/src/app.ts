@@ -6,6 +6,7 @@ import cookieParser from 'cookie-parser';
 import { config } from './config';
 import { errorHandler, notFoundRoute } from './errors';
 import { healthRouter } from './routes/health';
+import { authRouter } from './routes/auth';
 
 export function createApp() {
   const app = express();
@@ -21,6 +22,7 @@ export function createApp() {
 
   const api = express.Router();
   api.use(healthRouter);
+  api.use(authRouter);
   app.use('/api', api);
 
   app.use(notFoundRoute);
