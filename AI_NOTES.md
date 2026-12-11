@@ -29,3 +29,36 @@ caught → the fix.** Nothing here is invented; small mistakes are included beca
 - **How it was caught:** The command hit the tool timeout.
 - **Fix:** Stopped the task and made the edit with a proper file edit. Lesson: do not chain
   interpreters "just in case" on an unfamiliar OS.
+
+### 4. ⭐ Planned embedding model would have silently given every chunk the same vector
+- **What was wrong:** CLAUDE.md (written with AI help) and my first plan said: use the newest
+  Gemini embedding model (`gemini-embedding-2`) and embed chunks in batches. I was about to call
+  `embedContent({ contents: [chunk1, chunk2, ...] })`, expecting one vector per chunk.
+- **How it was caught:** Before writing the pipeline I ran a 10-line probe against the real API.
+  `gemini-embedding-2` returned **1** embedding for 3 inputs: it merges a list into a single
+  multimodal embedding. With batching, all chunks in a batch would have shared one vector.
+  Retrieval would have "worked" (no error) but returned near-random chunks: the worst kind of bug.
+- **Fix:** Switched to `gemini-embedding-001`, which returns one vector per input (100 per request,
+  far fewer requests on the free tier), and added a guard in `apps/api/src/ai/gemini.ts` that throws
+  if the number of vectors returned ever differs from the number of inputs.
+
+### 5. The suggested refusal threshold (0.55) sat right on top of "unrelated" scores
+- **What was wrong:** CLAUDE.md suggested `MIN_SIMILARITY ≈ 0.55`.
+- **How it was caught:** The same probe measured cosine scores: relevant question/passage pairs
+  scored 0.73–0.79, but completely unrelated pairs scored ~0.49–0.52 (and up to 0.59 with the other
+  model). A 0.55 gate would let almost anything through.
+- **Fix:** Default raised to 0.62 (configurable), to be tuned by the eval. The gate is only the first
+  line of defence; the LLM `answerable` flag and quote verification still apply after it.
+
+### 6. Called a method that does not exist in this version of the PDF library
+- **What was wrong:** I wrote `await doc.destroy()` on the pdf.js document proxy from `unpdf`.
+- **How it was caught:** The first extraction run crashed with `doc.destroy is not a function`.
+- **Fix:** Checked the library source; cleanup is `doc.loadingTask.destroy()`.
+
+### 7. My own test data was too short and triggered the OCR path
+- **What was wrong:** A versioning test made PDFs with one short line ("Refund window is 14 days.").
+  That is under the 30-character "scanned page" threshold, so the page went to (fake) OCR and the
+  assertion about "30 days" failed.
+- **How it was caught:** Failing test; the received text was the fake OCR output.
+- **Fix:** Realistic sentences in test PDFs. Kept the threshold: near-empty pages genuinely are
+  usually scans, and OCR of a real near-empty page simply returns the same few words.

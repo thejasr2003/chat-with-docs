@@ -13,12 +13,14 @@ const schema = z.object({
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required (see .env.example)'),
   GEMINI_API_KEY: z.string().default(''),
   GEMINI_CHAT_MODEL: z.string().min(1).default('gemini-3.8-flash'),
-  GEMINI_EMBED_MODEL: z.string().min(1).default('gemini-embedding-2'),
+  GEMINI_EMBED_MODEL: z.string().min(1).default('gemini-embedding-001'),
+  // Fast model for summaries, and the fallback when the main model is overloaded (503/429).
+  GEMINI_FAST_MODEL: z.string().min(1).default('gemini-3.5-flash-lite'),
   JWT_SECRET: z.string().min(16, 'JWT_SECRET must be a long random string'),
   WEB_ORIGIN: z.string().default('http://localhost:3000'),
   API_PORT: z.coerce.number().default(4000),
   // Below this cosine similarity, a chunk is not considered evidence (tuned in eval).
-  MIN_SIMILARITY: z.coerce.number().default(0.55),
+  MIN_SIMILARITY: z.coerce.number().default(0.62),
   // Optional: run against an isolated schema (used by tests).
   DB_SCHEMA: z
     .string()

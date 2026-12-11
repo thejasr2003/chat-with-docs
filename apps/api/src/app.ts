@@ -7,6 +7,7 @@ import { config } from './config';
 import { errorHandler, notFoundRoute } from './errors';
 import { healthRouter } from './routes/health';
 import { authRouter } from './routes/auth';
+import { documentsRouter } from './routes/documents';
 
 export function createApp() {
   const app = express();
@@ -23,6 +24,7 @@ export function createApp() {
   const api = express.Router();
   api.use(healthRouter);
   api.use(authRouter);
+  api.use(documentsRouter);
   app.use('/api', api);
 
   app.use(notFoundRoute);
