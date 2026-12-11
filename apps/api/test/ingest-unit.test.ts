@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { itemsToText, type TextItem } from '../src/ingest/layout';
 import { chunkPage, TARGET_CHARS } from '../src/ingest/chunk';
+import { stripPrintMarks } from '../src/ingest/pdf';
 import { looksLikeInjection } from '../src/ingest/injection';
 import { detectFileKind } from '../src/ingest/filetype';
 import { neutraliseTags, wrapExcerpt } from '../src/ai/untrusted';
@@ -31,6 +32,31 @@ describe('layout reconstruction (R4)', () => {
 
   it('joins fragments on the same baseline in x order', () => {
     expect(itemsToText([item('world', 90, 500), item('Hello', 50, 500.5)])).toBe('Hello world');
+  });
+
+  it('reads side-by-side boxes of prose one column at a time, not across', () => {
+    // Two cards as in a web page saved as PDF: each column has its own, staggered baselines.
+    const text = itemsToText([
+      item('WCAP', 50, 700),
+      item('Workshops', 300, 700),
+      item('A guided program: a 6-', 50, 684),
+      item('Hands-on sessions on', 300, 681),
+      item('month course where', 50, 670),
+      item('testing. Each workshop', 300, 667),
+      item('students build projects.', 50, 656),
+      item('runs 6 hours per day.', 300, 653),
+    ]);
+    expect(text).toContain('A guided program: a 6-month course where students build projects.');
+    expect(text).toContain('Hands-on sessions on testing. Each workshop runs 6 hours per day.');
+    expect(text.indexOf('WCAP')).toBeLessThan(text.indexOf('A guided program'));
+    expect(text).not.toContain('|');
+  });
+
+  it('removes the header and footer a browser adds when printing a web page', () => {
+    const page =
+      '11/13/26, 2:36 PM   Campus Connect\nReal content here.\nhttps://example.com/x   2/4';
+    expect(stripPrintMarks(page)).toBe('Real content here.');
+    expect(stripPrintMarks('Plain first line\nlast line')).toBe('Plain first line\nlast line');
   });
 });
 

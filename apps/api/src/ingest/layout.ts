@@ -23,7 +23,7 @@ interface Line {
 const CELL_GAP_EM = 1.8; // gap (in font sizes) that separates table cells
 const WORD_GAP_EM = 0.15; // smaller gaps are inside a word
 
-export function itemsToText(raw: TextItem[]): string {
+export function itemsToText(raw: TextItem[], prose = false): string {
   const items = raw.filter((i) => i.str.trim().length > 0);
   if (items.length === 0) return '';
 
@@ -38,21 +38,80 @@ export function itemsToText(raw: TextItem[]): string {
   }
   lines.sort((a, b) => b.y - a.y);
 
-  // 2-4. Render each line and decide on paragraph breaks.
-  const out: string[] = [];
+  // 2. Split into blocks at paragraph breaks (large vertical gaps).
+  const blocks: Line[][] = [];
   let prev: Line | null = null;
   for (const line of lines) {
-    if (prev) {
-      const gap = prev.y - line.y;
-      if (gap > 1.9 * Math.max(prev.fontSize, line.fontSize)) out.push('');
-    }
-    out.push(renderLine(line));
+    const isBreak = prev && prev.y - line.y > 1.9 * Math.max(prev.fontSize, line.fontSize);
+    if (!prev || isBreak) blocks.push([]);
+    blocks.at(-1)!.push(line);
     prev = line;
   }
+
+  // 3. Render each block: side-by-side text columns one column at a time, otherwise line by line.
+  const out = blocks.map((block) => {
+    const columns = proseColumns(block);
+    if (columns) return columns.map((col) => itemsToText(col, true)).join('\n\n');
+    // Inside a narrow text column, wrapped lines are one paragraph: rejoin them into sentences.
+    if (prose) return joinWrapped(block.map(renderLine));
+    return block.map(renderLine).join('\n');
+  });
   return out
-    .join('\n')
+    .join('\n\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
+}
+
+/**
+ * Side-by-side boxes of prose (cards, multi-column pages, common in web pages saved as PDF)
+ * must be read one column at a time; reading across would interleave unrelated sentences.
+ * Real tables must be read across, row by row. The difference: table cells in a row share a
+ * baseline, while independent columns of wrapped text drift onto different baselines.
+ * Returns the items of each column (left to right), or null when the block should be read across.
+ */
+function proseColumns(block: Line[]): TextItem[][] | null {
+  if (block.length < 3) return null;
+  const items = block.flatMap((l) => l.items);
+  const em = median(items.map((i) => i.fontSize || 10));
+
+  // Columns = x ranges separated by a gutter that no item crosses.
+  const spans = items
+    .map((i) => ({ start: i.x, end: i.x + i.width }))
+    .sort((a, b) => a.start - b.start);
+  const cols: { start: number; end: number }[] = [];
+  for (const s of spans) {
+    const last = cols.at(-1);
+    if (last && s.start - last.end < CELL_GAP_EM * em) last.end = Math.max(last.end, s.end);
+    else cols.push({ ...s });
+  }
+  if (cols.length < 2) return null;
+
+  const byCol = cols.map((c) => items.filter((i) => i.x >= c.start && i.x <= c.end));
+  // Count baselines exactly (1.5 pt tolerance); small text (superscripts) is ignored.
+  const baselines = (list: TextItem[]) => {
+    const ys: number[] = [];
+    for (const i of list) {
+      if ((i.fontSize || 10) < 0.8 * em) continue;
+      if (!ys.some((y) => Math.abs(y - i.y) <= 1.5)) ys.push(i.y);
+    }
+    return ys.length;
+  };
+  const allBaselines = baselines(items);
+  const tallestColumn = Math.max(...byCol.map(baselines));
+  // Aligned (table): about one baseline per row. Staggered (prose columns): many more.
+  return allBaselines > 1.25 * tallestColumn ? byCol : null;
+}
+
+/** Joins wrapped lines with spaces; "6-" + "month" becomes "6-month". */
+function joinWrapped(lines: string[]): string {
+  return lines.reduce((acc, line) =>
+    /[A-Za-z0-9]-$/.test(acc) && /^[a-z]/.test(line) ? acc + line : `${acc} ${line}`,
+  );
+}
+
+function median(xs: number[]): number {
+  const s = [...xs].sort((a, b) => a - b);
+  return s[Math.floor(s.length / 2)] ?? 10;
 }
 
 function renderLine(line: Line): string {
