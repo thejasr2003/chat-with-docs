@@ -10,6 +10,8 @@ const STOP = new Set(
   ),
 );
 
+const SMALLTALK = /^(hi|hello|hey|thanks|thank you|good (morning|afternoon|evening)|bye)\b/i;
+
 export function words(text: string): string[] {
   return (text.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((w) => w.length > 1 && !STOP.has(w));
 }
@@ -31,6 +33,8 @@ export class FakeProvider implements AiProvider {
   ocrCalls = 0;
   /** Tests may override the next answers, e.g. to simulate a model that invents a quote. */
   answerOverride: ((req: JsonRequest) => unknown) | null = null;
+  /** Tests may simulate the understand step's rewrite (spelling fixes, follow-ups). */
+  rewrite: ((message: string) => string) | null = null;
 
   async embed(texts: string[], _task: EmbedTask) {
     return texts.map(fakeVector);
@@ -49,6 +53,13 @@ export class FakeProvider implements AiProvider {
         suggestedQuestions: ['What is this document about?', 'What are the key numbers?'],
       };
     }
+    if ('intent' in ((req.schema.properties as object) ?? {})) {
+      const message = /<message>([\s\S]*?)<\/message>/.exec(req.user)?.[1] ?? '';
+      if (SMALLTALK.test(message.trim())) {
+        return { intent: 'smalltalk', reply: 'Hello! Ask me anything about your documents.' };
+      }
+      return { intent: 'question', searchQuery: this.rewrite?.(message) ?? message };
+    }
     if (this.answerOverride) return this.answerOverride(req);
     return naiveAnswer(req.user);
   }
@@ -56,7 +67,11 @@ export class FakeProvider implements AiProvider {
 
 /** Answers like a cautious model: picks the excerpt sentence sharing the most question words. */
 function naiveAnswer(prompt: string) {
-  const question = prompt.match(/<question>([\s\S]*?)<\/question>/)?.[1] ?? '';
+  // Like the real model, answer what the user meant: prefer the cleaned-up question.
+  const question =
+    prompt.match(/<interpreted_question>([\s\S]*?)<\/interpreted_question>/)?.[1] ??
+    prompt.match(/<question>([\s\S]*?)<\/question>/)?.[1] ??
+    '';
   const qWords = new Set(words(question));
   const excerpts = [
     ...prompt.matchAll(/<document_excerpt id="([^"]+)"[^>]*>([\s\S]*?)<\/document_excerpt>/g),

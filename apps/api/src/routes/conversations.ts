@@ -10,6 +10,7 @@ import {
   deleteConversation,
   listConversations,
   listMessages,
+  recentQuestions,
   renameIfUntitled,
   saveExchange,
 } from '../repos/conversations';
@@ -56,7 +57,8 @@ conversationsRouter.post('/conversations/:id/messages', chatLimiter, async (req,
   const started = Date.now();
   let result;
   try {
-    result = await answerQuestion(userId, question);
+    const earlier = await recentQuestions(userId, id);
+    result = await answerQuestion(userId, question, earlier);
   } catch {
     throw new HttpError(503, 'The AI service is busy right now. Please try again in a moment.');
   }
@@ -66,6 +68,7 @@ conversationsRouter.post('/conversations/:id/messages', chatLimiter, async (req,
   log.info('answered', {
     conversationId: id,
     status: result.status,
+    kind: result.kind ?? null,
     reason: result.reason ?? null,
     ms: Date.now() - started,
   });

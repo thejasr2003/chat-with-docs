@@ -61,7 +61,9 @@ function Message({ msg, onSource }: { msg: ChatMessage; onSource: (s: SourceRef)
       <div className="max-w-[85%] rounded-2xl rounded-bl-sm border border-caution/20 bg-caution-soft px-4 py-3 text-sm">
         <p className="font-medium text-caution">{msg.content}</p>
         <p className="mt-1 text-xs text-caution/80">
-          I only answer when your documents clearly support it.
+          Sorry, I looked through your documents but couldn’t find a clear answer. I only answer
+          when your documents support it, so you never get a guess. Try rephrasing, or check the
+          passages below.
         </p>
         {msg.closestPassages.length > 0 && (
           <div className="mt-2">

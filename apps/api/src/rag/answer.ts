@@ -1,5 +1,5 @@
 // Answering pipeline (R1):
-//   question -> hybrid search -> evidence gate -> LLM (JSON) -> verify quotes and numbers
+//   message -> understand (small talk? fix spelling, resolve follow-ups) -> hybrid search -> evidence gate -> LLM (JSON) -> verify quotes and numbers
 //   -> answer with citations, or a refusal that points to the closest passages.
 // Nothing reaches the user until it has been verified, which is why answers are not streamed.
 import { REFUSAL_MESSAGE, type Citation, type ClosestPassage } from '@cwd/shared';
@@ -8,6 +8,7 @@ import { UNTRUSTED_RULES, wrapExcerpt } from '../ai/untrusted';
 import { config } from '../config';
 import { log } from '../log';
 import { hybridSearch, type Retrieved } from './search';
+import { understand } from './understand';
 import { quoteIsInSource, unsupportedNumbers } from './verify';
 
 export interface AnswerResult {
@@ -23,6 +24,10 @@ export interface AnswerResult {
     | 'no_valid_citations'
     | 'unsupported_numbers'
     | 'model_error';
+  /** 'smalltalk' for greetings/thanks answered without documents. For logs and the eval. */
+  kind?: 'smalltalk' | 'document';
+  /** The cleaned-up question that was searched (spelling fixed, follow-up resolved). Not stored. */
+  searchQuery?: string;
   /** Retrieval strength, for the eval and threshold tuning. Not stored or shown. */
   evidence?: { bestSimilarity: number; bestCoverage: number };
 }
@@ -53,7 +58,13 @@ Rules:
    paraphrase, fix typos, or join distant sentences in a quote.
 5. Report figures exactly as written in the excerpts. Do not calculate, convert or estimate numbers.
 6. If excerpts disagree, say so and cite both.
-7. Be concise: one short paragraph or a few bullet points. Answer in the language of the question.`;
+7. The question may contain spelling mistakes; <interpreted_question>, when present, is a cleaned-up
+   version of it. Answer what the user meant.
+
+Style: write like a friendly, polite, knowledgeable colleague. Start with a direct answer in a full,
+natural sentence, then add one or two helpful details from the excerpts when they are relevant (for
+example the reason, the date or the comparison). Use bullet points for lists of several items. Keep it
+warm and clear, without jargon or filler. Answer in the language of the question.`;
 
 const SCHEMA = {
   type: 'object',
@@ -72,7 +83,11 @@ const SCHEMA = {
   required: ['answerable', 'answer', 'citations'],
 };
 
-export function buildUserPrompt(question: string, sources: Retrieved[]): string {
+export function buildUserPrompt(
+  question: string,
+  sources: Retrieved[],
+  interpreted?: string,
+): string {
   const excerpts = sources
     .map((s, i) =>
       wrapExcerpt({
@@ -84,7 +99,12 @@ export function buildUserPrompt(question: string, sources: Retrieved[]): string 
     )
     .join('\n\n');
   // The question comes last, after the data, so the final thing the model reads is the real task.
-  return `${excerpts}\n\n<question>${question.replace(/<\/?question>/gi, '')}</question>\n\nAnswer the question using only the excerpts above.`;
+  const clean = (s: string) => s.replace(/<\/?(question|interpreted_question)>/gi, '');
+  const interp =
+    interpreted && interpreted.trim() !== question.trim()
+      ? `\n<interpreted_question>${clean(interpreted)}</interpreted_question>`
+      : '';
+  return `${excerpts}\n\n<question>${clean(question)}</question>${interp}\n\nAnswer the question using only the excerpts above.`;
 }
 
 function closest(sources: Retrieved[]): ClosestPassage[] {
@@ -124,8 +144,33 @@ interface ModelOutput {
   citations?: unknown;
 }
 
-export async function answerQuestion(userId: string, question: string): Promise<AnswerResult> {
-  const sources = await hybridSearch(userId, question);
+export async function answerQuestion(
+  userId: string,
+  question: string,
+  earlierQuestions: string[] = [],
+): Promise<AnswerResult> {
+  const u = await understand(question, earlierQuestions);
+  if (u.intent === 'smalltalk') {
+    // Greetings and thanks: a friendly reply, no documents involved, nothing to cite.
+    return {
+      status: 'ok',
+      content: u.reply,
+      citations: [],
+      closestPassages: [],
+      kind: 'smalltalk',
+    };
+  }
+  const query = u.searchQuery;
+  const result = await answerFromDocuments(userId, question, query);
+  return { ...result, kind: 'document', searchQuery: query };
+}
+
+async function answerFromDocuments(
+  userId: string,
+  question: string,
+  query: string,
+): Promise<AnswerResult> {
+  const sources = await hybridSearch(userId, query);
 
   // Evidence gate: do not even ask the model when retrieval found nothing convincing.
   if (sources.length === 0) return refuse('no_results', sources);
@@ -138,7 +183,7 @@ export async function answerQuestion(userId: string, question: string): Promise<
     out = (await getAi().generateJson({
       tier: 'quality',
       system: SYSTEM_PROMPT,
-      user: buildUserPrompt(question, sources),
+      user: buildUserPrompt(question, sources, query),
       schema: SCHEMA,
     })) as ModelOutput;
   } catch (err) {
@@ -195,7 +240,7 @@ export async function answerQuestion(userId: string, question: string): Promise<
     (id) => sources.find((s) => s.id === id)!.content,
   );
   const context = citations.map((c) => `${c.documentTitle} ${c.page} ${c.versionNo}`);
-  const badNumbers = unsupportedNumbers(answer, [...citedContent, ...context, question]);
+  const badNumbers = unsupportedNumbers(answer, [...citedContent, ...context, question, query]);
   if (badNumbers.length > 0) {
     log.warn('unsupported_numbers', { count: badNumbers.length });
     return refuse('unsupported_numbers', sources);

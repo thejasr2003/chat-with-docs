@@ -130,3 +130,20 @@ export async function saveExchange(
     return { question: toMessage(q.rows[0]), answer: toMessage(a.rows[0]) };
   });
 }
+
+/**
+ * The user's own last few questions in this conversation, oldest first. Used only to resolve
+ * follow-ups ("and the South region?"); answers are deliberately not included, so no document
+ * text reaches the understand step.
+ */
+export async function recentQuestions(userId: string, conversationId: string, limit = 4) {
+  const r = await pool.query<{ content: string }>(
+    `SELECT content FROM (
+       SELECT content, created_at FROM messages
+       WHERE user_id = $1 AND conversation_id = $2 AND role = 'user'
+       ORDER BY created_at DESC LIMIT $3
+     ) q ORDER BY created_at`,
+    [userId, conversationId, limit],
+  );
+  return r.rows.map((x) => x.content);
+}

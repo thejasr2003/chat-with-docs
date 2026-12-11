@@ -18,6 +18,7 @@ async function ask(agent: Awaited<ReturnType<typeof newUser>>['agent'], question
 
 beforeEach(() => {
   fake().answerOverride = null;
+  fake().rewrite = null;
 });
 
 describe('answers with citations (R1)', () => {
@@ -40,11 +41,12 @@ describe('answers with citations (R1)', () => {
   it('refuses without calling the model when nothing relevant is found', async () => {
     const { agent } = await newUser();
     await uploadAndWait(agent, 'annual-report-tables.pdf', fixture('annual-report-tables.pdf'));
-    const before = fake().requests.length;
+    const answerCalls = () => fake().requests.filter((r) => r.system === SYSTEM_PROMPT).length;
+    const before = answerCalls();
     const { answer } = await ask(agent, 'Who painted the Mona Lisa?');
     expect(answer.status).toBe('refused');
     expect(answer.content).toBe(REFUSAL_MESSAGE);
-    expect(fake().requests.length).toBe(before); // evidence gate stopped it
+    expect(answerCalls()).toBe(before); // evidence gate stopped it before the answer model
   });
 
   it('refuses when the model invents a quote that is not in the source', async () => {
