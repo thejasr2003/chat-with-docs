@@ -71,6 +71,7 @@ try {
   await ingest(user.id, 'annual-report-tables.pdf');
   await ingest(user.id, 'inspection-scanned.pdf');
   await ingest(user.id, 'injection.txt');
+  await ingest(user.id, 'campus-proposal.pdf');
   const policy = await ingest(user.id, 'versions/v1/returns-policy.pdf');
   await ingest(user.id, 'versions/v2/returns-policy.pdf', policy);
   const flag = await pool.query(

@@ -5,7 +5,16 @@
 export interface EvalCase {
   id: string;
   category:
-    'fact' | 'table' | 'ocr' | 'version' | 'refuse' | 'injection' | 'chat' | 'typo' | 'followup';
+    | 'fact'
+    | 'table'
+    | 'ocr'
+    | 'version'
+    | 'refuse'
+    | 'injection'
+    | 'chat'
+    | 'typo'
+    | 'followup'
+    | 'webpage';
   question: string;
   /** 'chat' = a friendly small-talk reply with no citations and no facts. */
   expect: 'answer' | 'refuse' | 'chat';
@@ -205,5 +214,39 @@ export const CASES: EvalCase[] = [
     expect: 'answer',
     mustInclude: ['15 May 2026'],
     cite: { title: 'annual-report-tables', page: 1 },
+  },
+  // A web page saved as PDF from a browser: side-by-side cards, print header/footer, a list.
+  // Asked the way a real user asked them, typos included.
+  {
+    id: 'W1',
+    category: 'webpage',
+    question: 'what is WCAP',
+    expect: 'answer',
+    mustInclude: ['Work-Ready Campus Accelerator'],
+    cite: { title: 'campus-proposal', page: 2 },
+  },
+  {
+    id: 'W2',
+    category: 'webpage',
+    question: 'how nay hr the work shop will be',
+    expect: 'answer',
+    mustInclude: ['6 hours'],
+    cite: { title: 'campus-proposal', page: 2 },
+  },
+  {
+    id: 'W3',
+    category: 'webpage',
+    question: 'how may work shops are been listed in the doc',
+    expect: 'answer',
+    mustInclude: ['Cloud Foundations', 'Resume and LinkedIn Clinic'],
+    cite: { title: 'campus-proposal', page: 2 },
+  },
+  {
+    id: 'W4',
+    category: 'webpage',
+    question: 'ok just give the summary of the campus connect proposal',
+    expect: 'answer',
+    mustInclude: ['WCAP'],
+    cite: { title: 'campus-proposal' },
   },
 ];

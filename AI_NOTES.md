@@ -148,3 +148,21 @@ when the client is already executing a query`, which will become an error in pg 
   behaviour was wrong.
 - **Fix:** The prompt now says such requests are never small talk; they go through retrieval and
   are refused.
+
+### 15. Side-by-side boxes were read as a table, scrambling the text
+
+- **What was wrong:** My layout code treated any line with 3+ separated pieces of text as a table
+  row. A web page saved as PDF has side-by-side cards; reading them "across" mixed sentences from
+  different cards: `| Program: a 6- | aptitude, coding | and AI tools. |`. The model could not
+  read "what is WCAP", and its quotes did not match the scrambled text, so the app refused
+  questions the document clearly answers. My fixtures were all neat single-column PDFs, so no
+  test or eval caught it.
+- **How it was caught:** The user tried their own document (a web page saved as PDF) and got
+  "I couldn't find this" for simple questions. I rebuilt a similar page, printed it with headless
+  Chrome, and dumped the text positions: each card's lines sat on their own staggered baselines.
+- **Fix:** `proseColumns()` in `apps/api/src/ingest/layout.ts`: table cells in a row share a
+  baseline, independent columns of text do not. Staggered columns are now read one at a time and
+  wrapped lines rejoined ("6-" + "month" = "6-month"). Browser print headers/footers are removed,
+  quote checks ignore PDF letter-spacing, grouped markers "[1, 4]" are split, and summaries read
+  passages spread across the whole document. A web-page fixture and the user's own questions
+  (typos included) are now in the eval.
