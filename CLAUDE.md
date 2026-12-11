@@ -303,3 +303,31 @@ the best real one for the submission.
 - [ ] Second user sees nothing of the first
 - [ ] `npm test` passes, `npm run eval` prints results
 - [ ] README, CLAUDE.md, AI_NOTES.md complete; clean commit history
+
+---
+
+## 11. Implementation notes: where the build differs from the plan above (kept current)
+
+Reality checks made during the build. Each one is logged with its cause in AI_NOTES.md.
+
+- **Models** (checked against the live models API, Dec 2026): answers + OCR `gemini-3.8-flash`;
+  summaries and overload fallback `gemini-3.5-flash-lite` (`GEMINI_FAST_MODEL`); embeddings
+  `gemini-embedding-001` at 768 dims. `gemini-embedding-2` was rejected because it merges a list
+  of inputs into ONE vector (AI_NOTES #4). `MINIMAL` thinking is not supported on 3.7/3.8; we use `LOW`.
+- **MIN_SIMILARITY default is 0.62, not 0.55**: unrelated text scores ~0.50–0.59 (AI_NOTES #5).
+- **Keyword "hit" = coverage ≥ 75%** of the question's lexemes, not an all-terms AND (AI_NOTES #9).
+- **The LLM returns `sourceId` (`S1…S8`), not `chunkId`**: the server maps the short ids to chunk ids.
+  Models copy short ids reliably and mangle UUIDs.
+- **Extra verification step:** every number in the answer must appear in a cited chunk, the
+  question, or the cited title/page/version; otherwise refuse.
+- **Refusals that showed "closest passages" are also recorded in `message_sources`** and redacted
+  on delete, because they expose document text too. `messages.closest` stores those passages.
+- **Account deletion asks for the password again.**
+- **Circuit breaker:** after the main model reports overload (503/429 after retries), the fast
+  model is used for 60 s (AI_NOTES #11).
+- **`bcryptjs`** instead of native `bcrypt` (no native build step on reviewers' machines). Same algorithm.
+- **TypeScript 6.0** (typescript-eslint does not support 7.x yet).
+- **Text files** are stored as a single "page 1"; the UI shows page numbers for PDFs.
+- **Tests** run against a throwaway Postgres schema (`test_<epoch>_<rand>`) on the direct (non-pooled)
+  Neon endpoint; the eval uses its own `eval_<epoch>` schema and drops it afterwards.
+- **Each question is answered independently** (no chat history in the prompt), by design.

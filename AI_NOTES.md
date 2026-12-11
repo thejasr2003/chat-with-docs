@@ -6,16 +6,18 @@ caught → the fix.** Nothing here is invented; small mistakes are included beca
 ---
 
 ### 1. Test schema setup caused a `pg` deprecation warning (concurrent queries on one client)
+
 - **What was wrong:** To run tests in a throwaway schema, I set `search_path` with
   `pool.on('connect', c => c.query('SET search_path ...'))`. That fires a query while `pg` is
   already about to run the caller's query on the same client. It worked by luck of queueing.
 - **How it was caught:** The first test run printed `DeprecationWarning: Calling client.query()
-  when the client is already executing a query`, which will become an error in pg 9.
-- **Fix:** Pass `options: '-c search_path=<schema>,public'` as a connection *startup* parameter
+when the client is already executing a query`, which will become an error in pg 9.
+- **Fix:** Pass `options: '-c search_path=<schema>,public'` as a connection _startup_ parameter
   (`apps/api/src/db/pool.ts`), so the setting exists before any query runs. Because Neon's pooled
   endpoint rejects startup options, tests use the direct endpoint.
 
 ### 2. Referenced a table that does not exist (`schema_runs`)
+
 - **What was wrong:** While adding cleanup of stale test schemas, I wrote a query joining a
   `schema_runs` table I had never created, and hid the failure with `.catch(() => [])`. The cleanup
   would have silently done nothing forever.
@@ -24,6 +26,7 @@ caught → the fix.** Nothing here is invented; small mistakes are included beca
   older than one hour (`apps/api/test/global-setup.ts`). No hidden `catch`.
 
 ### 3. A shell one-liner hung the session for 3 minutes
+
 - **What was wrong:** I used `python - <<EOF ... || node -e ...` as a "fallback" edit. On Windows,
   `python` is the Microsoft Store stub, which waited for input instead of failing.
 - **How it was caught:** The command hit the tool timeout.
@@ -31,6 +34,7 @@ caught → the fix.** Nothing here is invented; small mistakes are included beca
   interpreters "just in case" on an unfamiliar OS.
 
 ### 4. ⭐ Planned embedding model would have silently given every chunk the same vector
+
 - **What was wrong:** CLAUDE.md (written with AI help) and my first plan said: use the newest
   Gemini embedding model (`gemini-embedding-2`) and embed chunks in batches. I was about to call
   `embedContent({ contents: [chunk1, chunk2, ...] })`, expecting one vector per chunk.
@@ -43,6 +47,7 @@ caught → the fix.** Nothing here is invented; small mistakes are included beca
   if the number of vectors returned ever differs from the number of inputs.
 
 ### 5. The suggested refusal threshold (0.55) sat right on top of "unrelated" scores
+
 - **What was wrong:** CLAUDE.md suggested `MIN_SIMILARITY ≈ 0.55`.
 - **How it was caught:** The same probe measured cosine scores: relevant question/passage pairs
   scored 0.73–0.79, but completely unrelated pairs scored ~0.49–0.52 (and up to 0.59 with the other
@@ -51,11 +56,13 @@ caught → the fix.** Nothing here is invented; small mistakes are included beca
   line of defence; the LLM `answerable` flag and quote verification still apply after it.
 
 ### 6. Called a method that does not exist in this version of the PDF library
+
 - **What was wrong:** I wrote `await doc.destroy()` on the pdf.js document proxy from `unpdf`.
 - **How it was caught:** The first extraction run crashed with `doc.destroy is not a function`.
 - **Fix:** Checked the library source; cleanup is `doc.loadingTask.destroy()`.
 
 ### 7. My own test data was too short and triggered the OCR path
+
 - **What was wrong:** A versioning test made PDFs with one short line ("Refund window is 14 days.").
   That is under the 30-character "scanned page" threshold, so the page went to (fake) OCR and the
   assertion about "30 days" failed.
@@ -64,6 +71,7 @@ caught → the fix.** Nothing here is invented; small mistakes are included beca
   usually scans, and OCR of a real near-empty page simply returns the same few words.
 
 ### 8. Committed with lint errors because my command chain did not stop on failure
+
 - **What was wrong:** I chained `eslint . && typecheck | grep ...; git add -A && git commit`. The `;`
   meant the commit ran even though ESLint had just failed (a literal BOM character that Prettier had
   written into two regexes).
@@ -74,27 +82,30 @@ caught → the fix.** Nothing here is invented; small mistakes are included beca
   test) which must pass before each commit.
 
 ### 9. Evidence gate required ALL question words, which broke ordinary questions
+
 - **What was wrong:** My first evidence gate counted a keyword "hit" only if a chunk matched every
   term of the question (`websearch_to_tsquery`, which ANDs terms). I assumed English stop-word
   removal would drop filler words.
 - **How it was caught:** The versioning test "How many days is the refund window?" was refused.
   A one-line SQL probe showed Postgres keeps "many" (`'mani' & 'day' & 'refund' & 'window'`), so
   the AND never matched a chunk that plainly answers the question.
-- **Fix:** The gate now uses *keyword coverage*: the share of the question's lexemes present in
+- **Fix:** The gate now uses _keyword coverage_: the share of the question's lexemes present in
   the chunk (≥ 75% = strong evidence). Ranking still uses an OR query so partial matches rank.
 
 ### 10. Race condition: two quick uploads with the same name both became new documents
+
 - **What was wrong:** The upload route first checked "does a document with this title exist?" and
   then, in a separate step, created the document. Two uploads arriving close together could both
   pass the check, giving two documents with the same name instead of asking "new version?".
 - **How it was caught:** While driving the real UI in a headless browser, my test script sent the
   second file before the first had been created. The "Is this a new version?" dialog never appeared.
-  (The test script was also wrong: Playwright's `text=New version` matched the dialog *heading*
+  (The test script was also wrong: Playwright's `text=New version` matched the dialog _heading_
   case-insensitively, so I fixed the script too.)
 - **Fix:** The title check and the insert now run in one transaction under a per-user advisory lock
   (`pg_advisory_xact_lock(hashtext(userId))`) in `createDocumentWithVersion`.
 
 ### 11. Model fallback worked, but every question paid for the same failed retries
+
 - **What was wrong:** My fallback logic retried the main model (`gemini-3.8-flash`) three times on
   every question before switching to the fast model. While Google's main model was overloaded,
   each answer wasted ~3–4 s on retries that were certain to fail.
