@@ -26,6 +26,9 @@ const schema = z.object({
   JWT_SECRET: z.string().min(16, 'JWT_SECRET must be a long random string'),
   WEB_ORIGIN: z.string().default('http://localhost:3000'),
   API_PORT: z.coerce.number().default(4000),
+  // Proxies in front of Express. Locally: Next.js (1). On a host like Render: its load balancer
+  // + Next.js (2). Rate limits need the real client IP, not the proxy's.
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(1),
   // Below this cosine similarity, a chunk is not considered evidence (tuned in eval).
   MIN_SIMILARITY: z.coerce.number().default(0.62),
   // Optional: run against an isolated schema (used by tests).

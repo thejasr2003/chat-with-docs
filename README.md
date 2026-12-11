@@ -42,10 +42,19 @@ Other commands:
 
 | Command         | What it does                                                                                                                                                                     |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm test`      | 66 API tests (auth, ingestion, retrieval, verification, versioning, delete, isolation, injection, small talk/typos). Uses an offline fake AI provider and a throwaway DB schema. |
+| `npm test`      | 71 API tests (auth, ingestion, retrieval, verification, versioning, delete, isolation, injection, small talk/typos). Uses an offline fake AI provider and a throwaway DB schema. |
 | `npm run eval`  | End-to-end quality check with the **real** Gemini models (see §8).                                                                                                               |
 | `npm run check` | Typecheck, lint and tests.                                                                                                                                                       |
 
+### Deploying (Render, one service)
+
+[`render.yaml`](render.yaml) deploys the site and the API as **one** Render web service, so the
+browser still talks to a single origin and the login cookie works exactly as in development.
+In Render: _New_ → _Blueprint_ → pick this repo, then fill in `DATABASE_URL`, `GEMINI_API_KEY` and
+`WEB_ORIGIN` (the service URL, e.g. `https://chat-with-docs.onrender.com`). `JWT_SECRET` is generated
+by Render. Migrations run on every start (they are idempotent). Locally, `npm run build && npm start`
+runs the same production setup. On Render's free plan the service sleeps after 15 minutes idle,
+so the first request after a break takes about a minute.
 ---
 
 ## 3. How it works

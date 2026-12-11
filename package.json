@@ -13,6 +13,8 @@
   "scripts": {
     "setup": "npm install && npm run migrate",
     "dev": "concurrently -k -n api,web -c blue,green \"npm run dev -w @cwd/api\" \"npm run dev -w @cwd/web\"",
+    "build": "npm run build -w @cwd/web",
+    "start": "npm run migrate && concurrently -k -n api,web \"npm run start -w @cwd/api\" \"npm run start -w @cwd/web\"",
     "migrate": "npm run migrate -w @cwd/api",
     "test": "npm test -w @cwd/api",
     "eval": "npm run eval -w @cwd/api",

@@ -1,0 +1,39 @@
+# Render blueprint: one web service runs both the Next.js site and the Express API.
+# The browser only talks to the site; Next.js forwards /api/* to Express inside the same
+# machine, so the login cookie stays first-party (same as local dev).
+# Secrets are NOT stored here: Render asks for each `sync: false` value in its dashboard.
+services:
+  - type: web
+    name: chat-with-docs
+    runtime: node
+    plan: free
+    # Dev dependencies are needed to build (TypeScript, Next.js build tools, concurrently).
+    buildCommand: npm ci --include=dev && npm run build
+    # Runs database migrations (safe to repeat), then starts the API and the site.
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: '22'
+      - key: TRUST_PROXY_HOPS
+        value: '2'
+      - key: GEMINI_CHAT_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GEMINI_OCR_MODEL
+        value: gemini-3.8-flash
+      - key: GEMINI_EMBED_MODEL
+        value: gemini-embedding-001
+      - key: GEMINI_FAST_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GEMINI_FALLBACK_MODEL
+        value: gemini-3.1-flash-lite
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: WEB_ORIGIN
+        sync: false

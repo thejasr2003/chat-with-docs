@@ -14,8 +14,9 @@ import { accountRouter } from './routes/account';
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
-  // Behind the Next.js proxy in dev; trust one hop so rate limits see the real client IP.
-  app.set('trust proxy', 1);
+  // Behind the Next.js proxy (and, when deployed, the host's load balancer): trust exactly those
+  // hops so rate limits see the real client IP and a client cannot fake it.
+  app.set('trust proxy', config.TRUST_PROXY_HOPS);
 
   app.use(helmet());
   // The browser talks to Next.js (same origin), but lock CORS anyway in case the API is hit directly.
