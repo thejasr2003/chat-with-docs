@@ -1,0 +1,31 @@
+@import 'tailwindcss';
+
+/* A calm, paper-like palette. Accent is a deep teal; refusals use a soft amber, not error red. */
+@theme {
+  --color-paper: #f7f6f2;
+  --color-ink: #1d2327;
+  --color-muted: #5f6b72;
+  --color-line: #e3e1da;
+  --color-accent: #0f6b66;
+  --color-accent-soft: #e3f1ef;
+  --color-caution: #8a5a00;
+  --color-caution-soft: #fdf3dc;
+  --color-danger: #a4282c;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+
+/* Visible keyboard focus everywhere (accessibility). */
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}

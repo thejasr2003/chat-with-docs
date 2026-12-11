@@ -1,0 +1,31 @@
+{
+  "name": "chat-with-docs",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Chat with your own documents: cited, private, version-aware RAG.",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=20.12"
+  },
+  "scripts": {
+    "setup": "npm install && npm run migrate",
+    "dev": "concurrently -k -n api,web -c blue,green \"npm run dev -w @cwd/api\" \"npm run dev -w @cwd/web\"",
+    "migrate": "npm run migrate -w @cwd/api",
+    "test": "npm test -w @cwd/api",
+    "eval": "npm run eval -w @cwd/api",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "eslint .",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.0",
+    "concurrently": "^10.1.0",
+    "eslint": "^10.0.0",
+    "prettier": "^3.6.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.75.0"
+  }
+}
