@@ -236,3 +236,4 @@ Built with Claude Code, driven by two files:
   caught. The most important: the planned embedding model silently merged batches into one vector,
   which would have broken retrieval with no error (#4).
 - [`docs/EXPLAINED.md`](docs/EXPLAINED.md): the whole system in plain words.
+- [`docs/PROJECT_DOCUMENT.md`](docs/PROJECT_DOCUMENT.md): the complete project document (design, data, flows, tests, problems solved).
