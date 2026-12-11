@@ -6,8 +6,16 @@ import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 
 const outDir = path.resolve(import.meta.dirname, '../../../fixtures');
 
-async function tablePdf() {
+// Fixed dates so regenerating fixtures produces identical bytes (no noise in git, stable sha256).
+async function fixedDatePdf() {
   const pdf = await PDFDocument.create();
+  pdf.setCreationDate(new Date('2026-01-01T00:00:00Z'));
+  pdf.setModificationDate(new Date('2026-01-01T00:00:00Z'));
+  return pdf;
+}
+
+async function tablePdf() {
+  const pdf = await fixedDatePdf();
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
 
@@ -49,6 +57,56 @@ async function tablePdf() {
   fs.writeFileSync(path.join(outDir, 'annual-report-tables.pdf'), await pdf.save());
 }
 
+/** Two versions of the same policy (same filename) with changed terms, for R3. */
+async function versionedPolicy() {
+  const versions = {
+    v1: { window: '14 days', fee: '10%', contact: 'returns@northwind.example' },
+    v2: { window: '30 days', fee: '5%', contact: 'support@northwind.example' },
+  };
+  for (const [v, t] of Object.entries(versions)) {
+    const pdf = await fixedDatePdf();
+    const font = await pdf.embedFont(StandardFonts.Helvetica);
+    const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+    const page = pdf.addPage([595, 842]);
+    page.drawText('Northwind Customer Returns Policy', { x: 50, y: 780, size: 16, font: bold });
+    const lines = [
+      `Customers may return unused items within ${t.window} of delivery for a full refund.`,
+      `Opened items are accepted with a restocking fee of ${t.fee} of the item price.`,
+      'Refunds are issued to the original payment method within 5 business days.',
+      `Questions about returns can be sent to ${t.contact}.`,
+    ];
+    lines.forEach((l, i) => page.drawText(l, { x: 50, y: 740 - i * 18, size: 11, font }));
+    const dir = path.join(outDir, 'versions', v);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'returns-policy.pdf'), await pdf.save());
+  }
+}
+
+/** A typed cover page plus a scanned page (an image with no text layer), for OCR (R4). */
+async function scannedPdf() {
+  const pdf = await fixedDatePdf();
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  const cover = pdf.addPage([595, 842]);
+  cover.drawText('Facilities file: inspection records for the Leipzig hub, 2026.', {
+    x: 50,
+    y: 780,
+    size: 12,
+    font,
+  });
+  cover.drawText('The following page is a scanned copy of the signed paper memo.', {
+    x: 50,
+    y: 760,
+    size: 12,
+    font,
+  });
+  const png = await pdf.embedPng(fs.readFileSync(path.join(outDir, 'src', 'scanned-memo.png')));
+  const page = pdf.addPage([595, 842]);
+  page.drawImage(png, { x: 0, y: 0, width: 595, height: 842 });
+  fs.writeFileSync(path.join(outDir, 'inspection-scanned.pdf'), await pdf.save());
+}
+
 fs.mkdirSync(outDir, { recursive: true });
 await tablePdf();
+await versionedPolicy();
+await scannedPdf();
 console.log('fixtures written to', outDir);

@@ -168,3 +168,27 @@ describe('versioning (R3)', () => {
     expect((await agent.get('/api/documents')).body.documents).toHaveLength(2);
   });
 });
+
+describe('concurrent uploads (R3)', () => {
+  it('two simultaneous uploads with the same name create one document and one "new version?" prompt', async () => {
+    const { agent } = await newUser();
+    const [a, b] = await Promise.all([
+      agent
+        .post('/api/documents')
+        .attach(
+          'file',
+          await makePdf(['First copy of the handbook with enough words to be text.']),
+          'handbook.pdf',
+        ),
+      agent
+        .post('/api/documents')
+        .attach(
+          'file',
+          await makePdf(['Second copy of the handbook with different words in it.']),
+          'handbook.pdf',
+        ),
+    ]);
+    expect([a.status, b.status].sort()).toEqual([202, 409]);
+    expect((await agent.get('/api/documents')).body.documents).toHaveLength(1);
+  });
+});
