@@ -23,6 +23,15 @@ export interface AnswerResult {
     | 'no_valid_citations'
     | 'unsupported_numbers'
     | 'model_error';
+  /** Retrieval strength, for the eval and threshold tuning. Not stored or shown. */
+  evidence?: { bestSimilarity: number; bestCoverage: number };
+}
+
+function evidenceOf(sources: Retrieved[]) {
+  return {
+    bestSimilarity: Math.max(0, ...sources.map((s) => s.similarity)),
+    bestCoverage: Math.max(0, ...sources.map((s) => s.keywordCoverage)),
+  };
 }
 
 // A chunk containing at least this share of the question's keywords counts as strong evidence
@@ -105,6 +114,7 @@ function refuse(reason: AnswerResult['reason'], sources: Retrieved[]): AnswerRes
     citations: [],
     closestPassages: closest(sources),
     reason,
+    evidence: evidenceOf(sources),
   };
 }
 
@@ -191,5 +201,11 @@ export async function answerQuestion(userId: string, question: string): Promise<
     return refuse('unsupported_numbers', sources);
   }
 
-  return { status: 'ok', content: answer, citations, closestPassages: [] };
+  return {
+    status: 'ok',
+    content: answer,
+    citations,
+    closestPassages: [],
+    evidence: evidenceOf(sources),
+  };
 }

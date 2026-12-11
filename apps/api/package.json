@@ -9,6 +9,7 @@
     "migrate": "tsx src/db/migrate.ts",
     "test": "vitest run",
     "eval": "tsx eval/run.ts",
+    "fixtures": "tsx scripts/make-fixtures.ts",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {

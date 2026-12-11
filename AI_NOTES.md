@@ -93,3 +93,13 @@ caught → the fix.** Nothing here is invented; small mistakes are included beca
   case-insensitively, so I fixed the script too.)
 - **Fix:** The title check and the insert now run in one transaction under a per-user advisory lock
   (`pg_advisory_xact_lock(hashtext(userId))`) in `createDocumentWithVersion`.
+
+### 11. Model fallback worked, but every question paid for the same failed retries
+- **What was wrong:** My fallback logic retried the main model (`gemini-3.8-flash`) three times on
+  every question before switching to the fast model. While Google's main model was overloaded,
+  each answer wasted ~3–4 s on retries that were certain to fail.
+- **How it was caught:** The first `npm run eval` run: 18/18 passed, but the log showed a
+  `model_fallback` warning before almost every answer and ~6 s per question.
+- **Fix:** A small circuit breaker in `apps/api/src/ai/gemini.ts`: after the main model reports
+  overload, use the fast model directly for 60 s. Same 18/18 score, answers in 1.4–3.4 s.
+  Safety does not depend on the model: quotes and numbers are verified for both.
