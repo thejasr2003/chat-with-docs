@@ -310,10 +310,13 @@ the best real one for the submission.
 
 Reality checks made during the build. Each one is logged with its cause in AI_NOTES.md.
 
-- **Models** (checked against the live models API, Dec 2026): answers + OCR `gemini-3.8-flash`;
-  summaries and overload fallback `gemini-3.5-flash-lite` (`GEMINI_FAST_MODEL`); embeddings
-  `gemini-embedding-001` at 768 dims. `gemini-embedding-2` was rejected because it merges a list
-  of inputs into ONE vector (AI_NOTES #4). `MINIMAL` thinking is not supported on 3.7/3.8; we use `LOW`.
+- **Models** (checked against the live models API, Dec 2026): answers, summaries and the
+  "understand" step use `gemini-3.5-flash-lite` (`GEMINI_CHAT_MODEL` / `GEMINI_FAST_MODEL`);
+  OCR uses `gemini-3.8-flash` (`GEMINI_OCR_MODEL`); backup `gemini-3.1-flash-lite`
+  (`GEMINI_FALLBACK_MODEL`, its own free-tier quota); embeddings `gemini-embedding-001` at 768 dims.
+  `gemini-3.8-flash` was too slow for answers on the free tier (10–40 s, once 147 s, AI_NOTES #13).
+  `gemini-embedding-2` was rejected because it merges a list of inputs into ONE vector (AI_NOTES #4).
+  `MINIMAL` thinking is not supported on 3.7/3.8; we use `LOW`. Lite models reject a thinking level.
 - **MIN_SIMILARITY default is 0.62, not 0.55**: unrelated text scores ~0.50–0.59 (AI_NOTES #5).
 - **Keyword "hit" = coverage ≥ 75%** of the question's lexemes, not an all-terms AND (AI_NOTES #9).
 - **The LLM returns `sourceId` (`S1…S8`), not `chunkId`**: the server maps the short ids to chunk ids.
@@ -323,11 +326,16 @@ Reality checks made during the build. Each one is logged with its cause in AI_NO
 - **Refusals that showed "closest passages" are also recorded in `message_sources`** and redacted
   on delete, because they expose document text too. `messages.closest` stores those passages.
 - **Account deletion asks for the password again.**
-- **Circuit breaker:** after the main model reports overload (503/429 after retries), the fast
-  model is used for 60 s (AI_NOTES #11).
+- **Model chain + circuit breaker:** each task has an ordered list of models. A model that reports
+  overload (503/429 after retries) or exceeds its time limit (30 s; 60 s for OCR) is skipped for
+  60 s and the next one is used (AI_NOTES #11, #13).
 - **`bcryptjs`** instead of native `bcrypt` (no native build step on reviewers' machines). Same algorithm.
 - **TypeScript 6.0** (typescript-eslint does not support 7.x yet).
 - **Text files** are stored as a single "page 1"; the UI shows page numbers for PDFs.
 - **Tests** run against a throwaway Postgres schema (`test_<epoch>_<rand>`) on the direct (non-pooled)
   Neon endpoint; the eval uses its own `eval_<epoch>` schema and drops it afterwards.
-- **Each question is answered independently** (no chat history in the prompt), by design.
+- **"Understand" step before search** (`apps/api/src/rag/understand.ts`): greetings/thanks get a
+  friendly reply (common ones instantly, no AI call); questions are rewritten with spelling fixed
+  and follow-ups resolved from the user's EARLIER QUESTIONS ONLY (never answers or document text,
+  so a document cannot steer it). A small-talk reply containing a digit is treated as a question,
+  and instruction-hacking messages are never small talk. Answers still come only from excerpts.
