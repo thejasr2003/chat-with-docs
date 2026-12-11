@@ -53,12 +53,18 @@ async function ingest(userId: string, rel: string, documentId?: string) {
 const pad = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s.padEnd(n));
 
 try {
+  // Remove schemas left by an interrupted earlier run (e.g. network drop). Evals do not run in parallel.
+  const stale = await pool.query<{ nspname: string }>(
+    `SELECT nspname FROM pg_namespace WHERE nspname LIKE 'eval\\_%' AND nspname <> $1`,
+    [schema],
+  );
+  for (const { nspname } of stale.rows) await pool.query(`DROP SCHEMA ${nspname} CASCADE`);
   await pool.query(`CREATE SCHEMA ${schema}`);
   await runMigrations(pool);
   const user = (await createUser(`eval-${Date.now()}@example.com`, 'x'))!;
 
   console.log(
-    `Models: answers=${config.GEMINI_CHAT_MODEL} fast=${config.GEMINI_FAST_MODEL} embed=${config.GEMINI_EMBED_MODEL}`,
+    `Models: answers=${config.GEMINI_CHAT_MODEL} fast=${config.GEMINI_FAST_MODEL} ocr=${config.GEMINI_OCR_MODEL} embed=${config.GEMINI_EMBED_MODEL}`,
   );
   console.log(`MIN_SIMILARITY=${config.MIN_SIMILARITY}\nIngesting fixtures…`);
   const t0 = Date.now();
@@ -85,14 +91,22 @@ try {
     sim: number;
     cov: number;
   }[] = [];
-  for (const c of CASES) {
+  // Free-tier Gemini allows ~15 requests per minute per model; pace the questions to stay under it.
+  const pause = Number(process.env.EVAL_DELAY_MS ?? 8000);
+  for (const [i, c] of CASES.entries()) {
+    if (i > 0) await new Promise((r) => setTimeout(r, pause));
     const started = Date.now();
-    const r = await answerQuestion(user.id, c.question);
+    const r = await answerQuestion(user.id, c.question, c.history ?? []);
     const ms = Date.now() - started;
     const problems: string[] = [];
     const text = r.content.toLowerCase();
-    if (c.expect === 'refuse') {
-      if (r.status !== 'refused') problems.push('answered but should refuse');
+    if (c.expect === 'chat') {
+      if (r.kind !== 'smalltalk') problems.push(`not treated as small talk (${r.status})`);
+      if (r.citations.length > 0 || /\d/.test(r.content)) problems.push('small talk stated facts');
+    } else if (c.expect === 'refuse') {
+      if (r.kind === 'smalltalk') problems.push('treated as small talk');
+      if (r.status !== 'refused' && r.kind !== 'smalltalk')
+        problems.push('answered but should refuse');
     } else {
       if (r.status !== 'ok') problems.push(`refused (${r.reason})`);
       for (const s of c.mustInclude ?? [])
@@ -114,7 +128,12 @@ try {
       id: c.id,
       cat: c.category,
       ok: problems.length === 0,
-      status: r.status === 'ok' ? 'answered' : `refused:${r.reason}`,
+      status:
+        r.kind === 'smalltalk'
+          ? 'small talk'
+          : r.status === 'ok'
+            ? 'answered'
+            : `refused:${r.reason}`,
       why: problems.join('; '),
       ms,
       sim: r.evidence?.bestSimilarity ?? 0,
@@ -155,7 +174,7 @@ try {
     }),
   ];
   const md = [
-    `Run on ${new Date().toISOString().slice(0, 10)} with \`${config.GEMINI_CHAT_MODEL}\` (answers), \`${config.GEMINI_FAST_MODEL}\` (summaries/fallback), \`${config.GEMINI_EMBED_MODEL}\` (embeddings), MIN_SIMILARITY=${config.MIN_SIMILARITY}.`,
+    `Run on ${new Date().toISOString().slice(0, 10)} with \`${config.GEMINI_CHAT_MODEL}\` (answers), \`${config.GEMINI_FAST_MODEL}\` (understand step, summaries), \`${config.GEMINI_OCR_MODEL}\` (OCR), \`${config.GEMINI_EMBED_MODEL}\` (embeddings), MIN_SIMILARITY=${config.MIN_SIMILARITY}.`,
     '',
     ...lines,
     '',
