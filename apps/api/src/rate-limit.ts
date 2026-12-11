@@ -1,7 +1,7 @@
 // Rate limits protect the free-tier Gemini quota and slow down password guessing.
 // Auth is limited per IP (no user yet); chat and upload per logged-in user, so people behind
 // one office IP do not block each other. In-memory store: fine for one server (see README).
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import type { Request } from 'express';
 import { config } from './config';
 

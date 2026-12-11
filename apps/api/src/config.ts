@@ -12,10 +12,17 @@ const schema = z.object({
   NODE_ENV: z.string().default('development'),
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required (see .env.example)'),
   GEMINI_API_KEY: z.string().default(''),
-  GEMINI_CHAT_MODEL: z.string().min(1).default('gemini-3.8-flash'),
+  // Answers: a fast model by default. The strongest model took 10–40 s per answer on the free
+  // tier; safety does not depend on model strength because quotes and numbers are verified.
+  GEMINI_CHAT_MODEL: z.string().min(1).default('gemini-3.5-flash-lite'),
+  // OCR of scanned pages: the strongest model, because a misread number cannot be verified later.
+  GEMINI_OCR_MODEL: z.string().min(1).default('gemini-3.8-flash'),
   GEMINI_EMBED_MODEL: z.string().min(1).default('gemini-embedding-001'),
-  // Fast model for summaries, and the fallback when the main model is overloaded (503/429).
+  // Fast model for understanding questions and for summaries.
   GEMINI_FAST_MODEL: z.string().min(1).default('gemini-3.5-flash-lite'),
+  // Backup for answers when the main model is overloaded. A different model on purpose: free-tier
+  // limits are counted per model, so overflow does not use up the fast model's quota.
+  GEMINI_FALLBACK_MODEL: z.string().min(1).default('gemini-3.1-flash-lite'),
   JWT_SECRET: z.string().min(16, 'JWT_SECRET must be a long random string'),
   WEB_ORIGIN: z.string().default('http://localhost:3000'),
   API_PORT: z.coerce.number().default(4000),
