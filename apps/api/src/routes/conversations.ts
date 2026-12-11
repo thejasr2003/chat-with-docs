@@ -14,6 +14,7 @@ import {
   saveExchange,
 } from '../repos/conversations';
 import { log } from '../log';
+import { chatLimiter } from '../rate-limit';
 
 const idParam = z.uuid();
 export const conversationsRouter = Router();
@@ -48,7 +49,7 @@ conversationsRouter.get('/conversations/:id/messages', async (req, res) => {
   res.json({ messages: await listMessages(userId, id) });
 });
 
-conversationsRouter.post('/conversations/:id/messages', async (req, res) => {
+conversationsRouter.post('/conversations/:id/messages', chatLimiter, async (req, res) => {
   const userId = uid(req);
   const id = await ownedConversation(userId, req.params.id);
   const { question } = askSchema.parse(req.body);

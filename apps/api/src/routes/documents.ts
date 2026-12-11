@@ -6,6 +6,7 @@ import { REDACTED_MESSAGE, uploadFieldsSchema } from '@cwd/shared';
 import { requireAuth, uid } from '../auth/middleware';
 import { HttpError, notFound } from '../errors';
 import { detectFileKind } from '../ingest/filetype';
+import { uploadLimiter } from '../rate-limit';
 import { enqueue } from '../ingest/queue';
 import {
   addVersion,
@@ -38,7 +39,7 @@ documentsRouter.get('/documents', async (req, res) => {
   res.json({ documents: await listDocuments(uid(req)) });
 });
 
-documentsRouter.post('/documents', upload.single('file'), async (req, res) => {
+documentsRouter.post('/documents', uploadLimiter, upload.single('file'), async (req, res) => {
   const userId = uid(req);
   const file = req.file;
   if (!file || file.size === 0) throw new HttpError(400, 'Choose a PDF, TXT or MD file to upload.');
