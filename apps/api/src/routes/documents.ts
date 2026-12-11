@@ -13,7 +13,6 @@ import {
   deleteDocument,
   deleteVersion,
   findCurrentVersionBySha,
-  findDocumentByTitle,
   getChunk,
   getDocument,
   listDocuments,
@@ -75,13 +74,14 @@ documentsRouter.post('/documents', upload.single('file'), async (req, res) => {
       });
     }
     // Same name as an existing document: ask whether this is a new version, rather than guess.
-    const match = forceNew ? null : await findDocumentByTitle(userId, title);
-    if (match) {
+    const result = await createDocumentWithVersion(userId, title, newFile, { forceNew });
+    if ('possibleMatch' in result) {
+      const match = result.possibleMatch;
       throw new HttpError(409, `You already have a document called "${match.title}".`, {
         possibleMatch: { id: match.id, title: match.title },
       });
     }
-    created = await createDocumentWithVersion(userId, title, newFile);
+    created = result;
   }
 
   enqueue(userId, created.versionId);

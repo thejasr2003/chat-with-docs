@@ -96,15 +96,6 @@ export async function getDocument(
   return { ...toSummary(row), versions: versions.rows.map(toVersion) };
 }
 
-/** Same-titled document, used to ask "is this a new version of X?" (R3). */
-export async function findDocumentByTitle(userId: string, title: string) {
-  const r = await pool.query<{ id: string; title: string }>(
-    `SELECT id, title FROM documents WHERE user_id = $1 AND lower(title) = lower($2) LIMIT 1`,
-    [userId, title],
-  );
-  return r.rows[0] ?? null;
-}
-
 /** A document whose active (or still-processing) version has exactly these bytes. */
 export async function findCurrentVersionBySha(userId: string, sha256: string, documentId?: string) {
   const r = await pool.query<{ document_id: string; title: string }>(
@@ -142,8 +133,29 @@ async function insertVersion(
   return r.rows[0]!.id;
 }
 
-export async function createDocumentWithVersion(userId: string, title: string, f: NewFile) {
+/**
+ * Creates a new document with version 1, unless the user already has a document with the same
+ * title and did not say "separate document": then returns that document so the UI can ask
+ * "is this a new version of X?" (R3). Check and insert happen under a per-user lock, so two
+ * quick uploads of the same file name cannot both become separate documents.
+ */
+export async function createDocumentWithVersion(
+  userId: string,
+  title: string,
+  f: NewFile,
+  opts: { forceNew: boolean },
+): Promise<
+  { documentId: string; versionId: string } | { possibleMatch: { id: string; title: string } }
+> {
   return withTx(async (db) => {
+    await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [userId]);
+    if (!opts.forceNew) {
+      const m = await db.query<{ id: string; title: string }>(
+        `SELECT id, title FROM documents WHERE user_id = $1 AND lower(title) = lower($2) LIMIT 1`,
+        [userId, title],
+      );
+      if (m.rows[0]) return { possibleMatch: m.rows[0] };
+    }
     const d = await db.query<{ id: string }>(
       `INSERT INTO documents(user_id, title) VALUES ($1, $2) RETURNING id`,
       [userId, title],

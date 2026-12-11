@@ -82,3 +82,14 @@ caught → the fix.** Nothing here is invented; small mistakes are included beca
   the AND never matched a chunk that plainly answers the question.
 - **Fix:** The gate now uses *keyword coverage*: the share of the question's lexemes present in
   the chunk (≥ 75% = strong evidence). Ranking still uses an OR query so partial matches rank.
+
+### 10. Race condition: two quick uploads with the same name both became new documents
+- **What was wrong:** The upload route first checked "does a document with this title exist?" and
+  then, in a separate step, created the document. Two uploads arriving close together could both
+  pass the check, giving two documents with the same name instead of asking "new version?".
+- **How it was caught:** While driving the real UI in a headless browser, my test script sent the
+  second file before the first had been created. The "Is this a new version?" dialog never appeared.
+  (The test script was also wrong: Playwright's `text=New version` matched the dialog *heading*
+  case-insensitively, so I fixed the script too.)
+- **Fix:** The title check and the insert now run in one transaction under a per-user advisory lock
+  (`pg_advisory_xact_lock(hashtext(userId))`) in `createDocumentWithVersion`.
